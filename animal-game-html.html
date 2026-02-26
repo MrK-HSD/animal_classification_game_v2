@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Animal Classification Game</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Segoe UI',sans-serif;touch-action:none;}
+  button{font-family:'Segoe UI',sans-serif;transition:transform 0.1s,opacity 0.1s;}
+  button:active{transform:scale(0.96);opacity:0.85;}
+  input{font-family:'Segoe UI',sans-serif;}
+  @keyframes popIn{0%{transform:scale(0.7);opacity:0}80%{transform:scale(1.1)}100%{transform:scale(1);opacity:1}}
+  @keyframes fadeDown{0%{transform:translateY(-10px);opacity:0}100%{transform:translateY(0);opacity:1}}
+  .bonus{animation:popIn 0.35s ease}
+  .card{animation:fadeDown 0.25s ease}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef,useCallback}=React;
+
+const ANIMALS=[
+  {name:"Dog",emoji:"🐕",category:"Mammals"},
+  {name:"Cat",emoji:"🐈",category:"Mammals"},
+  {name:"Dolphin",emoji:"🐬",category:"Mammals"},
+  {name:"Elephant",emoji:"🐘",category:"Mammals"},
+  {name:"Bat",emoji:"🦇",category:"Mammals"},
+  {name:"Whale",emoji:"🐋",category:"Mammals"},
+  {name:"Lion",emoji:"🦁",category:"Mammals"},
+  {name:"Bear",emoji:"🐻",category:"Mammals"},
+  {name:"Eagle",emoji:"🦅",category:"Birds"},
+  {name:"Penguin",emoji:"🐧",category:"Birds"},
+  {name:"Parrot",emoji:"🦜",category:"Birds"},
+  {name:"Owl",emoji:"🦉",category:"Birds"},
+  {name:"Flamingo",emoji:"🦩",category:"Birds"},
+  {name:"Robin",emoji:"🐦",category:"Birds"},
+  {name:"Shark",emoji:"🦈",category:"Fish"},
+  {name:"Clownfish",emoji:"🐠",category:"Fish"},
+  {name:"Salmon",emoji:"🐟",category:"Fish"},
+  {name:"Goldfish",emoji:"🐡",category:"Fish"},
+  {name:"Tuna",emoji:"🐟",category:"Fish"},
+  {name:"Swordfish",emoji:"🐟",category:"Fish"},
+  {name:"Crocodile",emoji:"🐊",category:"Reptiles"},
+  {name:"Lizard",emoji:"🦎",category:"Reptiles"},
+  {name:"Snake",emoji:"🐍",category:"Reptiles"},
+  {name:"Turtle",emoji:"🐢",category:"Reptiles"},
+  {name:"Chameleon",emoji:"🦎",category:"Reptiles"},
+  {name:"Gecko",emoji:"🦎",category:"Reptiles"},
+  {name:"Frog",emoji:"🐸",category:"Amphibians"},
+  {name:"Salamander",emoji:"🦎",category:"Amphibians"},
+  {name:"Toad",emoji:"🐸",category:"Amphibians"},
+  {name:"Newt",emoji:"🦎",category:"Amphibians"},
+  {name:"Axolotl",emoji:"🐸",category:"Amphibians"},
+];
+
+const CATEGORIES=[
+  {name:"Mammals",emoji:"🦁",color:"#FF6B6B",light:"#FFE5E5"},
+  {name:"Birds",emoji:"🦅",color:"#4ECDC4",light:"#E0F7F5"},
+  {name:"Fish",emoji:"🐠",color:"#45B7D1",light:"#E0F4FA"},
+  {name:"Reptiles",emoji:"🐍",color:"#96CEB4",light:"#E8F5EE"},
+  {name:"Amphibians",emoji:"🐸",color:"#F0C040",light:"#FFFBE0",textColor:"#8a7a00"},
+];
+
+const DURATION=90;
+const LS_KEY="animalGameLeaderboard";
+const shuffle=a=>[...a].sort(()=>Math.random()-0.5);
+
+function loadLB(){try{const d=localStorage.getItem(LS_KEY);return d?JSON.parse(d):[]}catch{return[]}}
+function saveLB(d){try{localStorage.setItem(LS_KEY,JSON.stringify(d))}catch{}}
+
+function App(){
+  const [screen,setScreen]=useState("home");
+  const [animals,setAnimals]=useState([]);
+  const [cur,setCur]=useState(0);
+  const [score,setScore]=useState(0);
+  const [streak,setStreak]=useState(0);
+  const [timeLeft,setTimeLeft]=useState(DURATION);
+  const [feedback,setFeedback]=useState(null);
+  const [correct,setCorrect]=useState(0);
+  const [wrong,setWrong]=useState(0);
+  const [lb,setLb]=useState(loadLB);
+  const [nameInput,setNameInput]=useState("");
+  const [submitted,setSubmitted]=useState(false);
+  const [dragOver,setDragOver]=useState(null);
+  const [isDragging,setIsDragging]=useState(false);
+  const [bonusPopup,setBonusPopup]=useState(null);
+  const [shake,setShake]=useState(false);
+  const [touchPos,setTouchPos]=useState(null);
+  const timerRef=useRef(null);
+  const fbRef=useRef(false);
+
+  function startGame(){
+    setAnimals(shuffle(ANIMALS));
+    setCur(0);setScore(0);setStreak(0);
+    setTimeLeft(DURATION);setFeedback(null);
+    setCorrect(0);setWrong(0);setSubmitted(false);
+    setNameInput("");fbRef.current=false;
+    setIsDragging(false);setTouchPos(null);
+    setScreen("game");
+  }
+
+  useEffect(()=>{
+    if(screen!=="game")return;
+    timerRef.current=setInterval(()=>{
+      setTimeLeft(t=>{
+        if(t<=1){clearInterval(timerRef.current);setScreen("result");return 0;}
+        return t-1;
+      });
+    },1000);
+    return()=>clearInterval(timerRef.current);
+  },[screen]);
+
+  const handleAnswer=useCallback((cat)=>{
+    if(fbRef.current)return;
+    fbRef.current=true;
+    const animal=animals[cur];
+    const ok=animal.category===cat;
+    const newStreak=ok?streak+1:0;
+    let bonus=0;
+    if(ok&&newStreak%3===0&&newStreak>0){
+      bonus=5;
+      setBonusPopup(`🔥 ${newStreak}-Streak! +${bonus} Bonus!`);
+      setTimeout(()=>setBonusPopup(null),1500);
+    }
+    setScore(s=>Math.max(0,s+(ok?10:-5)+bonus));
+    setStreak(newStreak);
+    if(ok)setCorrect(c=>c+1);
+    else{setWrong(w=>w+1);setShake(true);setTimeout(()=>setShake(false),500);}
+    setFeedback({correct:ok,category:animal.category,bonus});
+    setTimeout(()=>{
+      fbRef.current=false;setFeedback(null);setIsDragging(false);
+      if(cur+1>=animals.length){clearInterval(timerRef.current);setScreen("result");}
+      else setCur(c=>c+1);
+    },900);
+  },[animals,cur,streak]);
+
+  const onDragStart=e=>{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text","animal");setIsDragging(true);};
+  const onDragEnd=()=>setIsDragging(false);
+  const onZoneDragOver=(e,cat)=>{e.preventDefault();e.dataTransfer.dropEffect="move";setDragOver(cat);};
+  const onZoneDragLeave=()=>setDragOver(null);
+  const onZoneDrop=(e,cat)=>{e.preventDefault();setDragOver(null);setIsDragging(false);handleAnswer(cat);};
+
+  const onTouchStart=e=>{
+    if(fbRef.current)return;
+    setIsDragging(true);
+    const t=e.touches[0];
+    setTouchPos({x:t.clientX,y:t.clientY});
+  };
+  const onTouchMove=e=>{
+    if(!isDragging)return;
+    e.preventDefault();
+    const t=e.touches[0];
+    setTouchPos({x:t.clientX,y:t.clientY});
+    const el=document.elementFromPoint(t.clientX,t.clientY);
+    const zone=el?.closest("[data-zone]");
+    setDragOver(zone?zone.dataset.zone:null);
+  };
+  const onTouchEnd=()=>{
+    setIsDragging(false);setTouchPos(null);
+    if(dragOver)handleAnswer(dragOver);
+    setDragOver(null);
+  };
+
+  function submitScore(){
+    if(!nameInput.trim())return;
+    const entry={name:nameInput.trim(),score,correct,wrong};
+    const updated=[...lb,entry].sort((a,b)=>b.score-a.score).slice(0,10);
+    setLb(updated);saveLB(updated);setSubmitted(true);
+  }
+
+  const animal=animals[cur];
+  const pct=(timeLeft/DURATION)*100;
+  const tColor=timeLeft<=15?"#FF4444":timeLeft<=30?"#FF9944":"#4ECDC4";
+
+  // ── HOME ──
+  if(screen==="home")return(
+    <div style={{minHeight:"100vh",background:"linear-gradient(135deg,#667eea,#764ba2)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:20,userSelect:"none"}}>
+      <div style={{fontSize:64,marginBottom:8}}>🐾</div>
+      <h1 style={{color:"white",fontSize:34,margin:0,textAlign:"center",textShadow:"0 2px 8px rgba(0,0,0,0.3)"}}>Animal Classification!</h1>
+      <p style={{color:"rgba(255,255,255,0.9)",fontSize:17,textAlign:"center",maxWidth:400,margin:"12px 0 24px"}}>Drag each animal card into the correct vertebrate group. How many can you get right?</p>
+      <div style={{background:"rgba(255,255,255,0.15)",borderRadius:16,padding:"14px 24px",marginBottom:28,color:"white",fontSize:15,lineHeight:2.1}}>
+        ✅ Correct: <b>+10 pts</b> &nbsp;|&nbsp; ❌ Wrong: <b>-5 pts</b><br/>
+        🔥 Every 3-in-a-row: <b>+5 Bonus!</b><br/>
+        ⏱️ You have <b>90 seconds</b> — drag fast!
+      </div>
+      <button onClick={startGame} style={{background:"#FFD93D",border:"none",borderRadius:50,padding:"16px 48px",fontSize:22,fontWeight:"bold",cursor:"pointer",boxShadow:"0 4px 20px rgba(0,0,0,0.2)",color:"#333"}}>🎮 Play Now!</button>
+      <button onClick={()=>setScreen("leaderboard")} style={{marginTop:14,background:"rgba(255,255,255,0.2)",border:"2px solid rgba(255,255,255,0.5)",borderRadius:50,padding:"10px 32px",fontSize:16,cursor:"pointer",color:"white",fontWeight:"bold"}}>🏆 Leaderboard</button>
+    </div>
+  );
+
+  // ── GAME ──
+  if(screen==="game")return(
+    <div style={{minHeight:"100vh",background:"linear-gradient(135deg,#f5f7fa,#c3cfe2)",display:"flex",flexDirection:"column",alignItems:"center",padding:"16px 12px",userSelect:"none"}}>
+      {/* Header */}
+      <div style={{width:"100%",maxWidth:700,display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
+        <div style={{background:"white",borderRadius:12,padding:"8px 16px",boxShadow:"0 2px 8px rgba(0,0,0,0.1)",fontSize:20,fontWeight:"bold",color:"#333"}}>⭐ {score}</div>
+        <div style={{background:"white",borderRadius:12,padding:"8px 16px",boxShadow:"0 2px 8px rgba(0,0,0,0.1)",textAlign:"center"}}>
+          <div style={{fontSize:22,fontWeight:"bold",color:tColor}}>{timeLeft}s</div>
+          <div style={{width:100,height:6,background:"#eee",borderRadius:3,marginTop:4}}>
+            <div style={{width:`${pct}%`,height:"100%",background:tColor,borderRadius:3,transition:"width 1s linear"}}/>
+          </div>
+        </div>
+        <div style={{background:"white",borderRadius:12,padding:"8px 16px",boxShadow:"0 2px 8px rgba(0,0,0,0.1)",fontSize:14,color:"#666"}}>
+          🔥 Streak: <b style={{color:"#FF6B6B"}}>{streak}</b>
+        </div>
+      </div>
+
+      {bonusPopup&&<div className="bonus" style={{background:"#FFD93D",borderRadius:20,padding:"8px 20px",fontSize:18,fontWeight:"bold",color:"#333",marginBottom:8,boxShadow:"0 4px 16px rgba(0,0,0,0.2)"}}>{bonusPopup}</div>}
+
+      <div style={{color:"#555",fontSize:15,fontWeight:"bold",marginBottom:8}}>
+        {isDragging?"🎯 Drop it in the right group!":"👇 Drag the card to the correct group!"}
+      </div>
+
+      {/* Animal Card */}
+      {animal&&(
+        <div
+          className="card"
+          draggable
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          onTouchStart={onTouchStart}
+          onTouchMove={onTouchMove}
+          onTouchEnd={onTouchEnd}
+          style={{
+            background:"white",borderRadius:24,
+            padding:"20px 48px",
+            boxShadow:isDragging?"0 20px 48px rgba(0,0,0,0.25)":"0 8px 32px rgba(0,0,0,0.12)",
+            marginBottom:18,textAlign:"center",
+            cursor:isDragging?"grabbing":"grab",
+            border:feedback?`3px solid ${feedback.correct?"#4CAF50":"#FF5252"}`:"3px solid #e0e0e0",
+            transform:shake?"translateX(-8px)":isDragging?"scale(1.06) rotate(2deg)":"scale(1)",
+            transition:isDragging?"box-shadow 0.15s,transform 0.15s":"transform 0.12s,border 0.1s",
+            opacity:isDragging?0.85:1,touchAction:"none",
+          }}
+        >
+          <div style={{fontSize:72,pointerEvents:"none"}}>{animal.emoji}</div>
+          <div style={{fontSize:24,fontWeight:"bold",color:"#333",marginTop:6,pointerEvents:"none"}}>{animal.name}</div>
+          {feedback&&(
+            <div style={{marginTop:8,fontSize:15,fontWeight:"bold",color:feedback.correct?"#4CAF50":"#FF5252",pointerEvents:"none"}}>
+              {feedback.correct?`✅ Correct! +10${feedback.bonus?` +${feedback.bonus} Bonus!`:""}`:`❌ It's a ${feedback.category}! -5`}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Touch ghost */}
+      {touchPos&&isDragging&&animal&&(
+        <div style={{position:"fixed",left:touchPos.x-60,top:touchPos.y-70,pointerEvents:"none",zIndex:9999,textAlign:"center",background:"white",borderRadius:16,padding:"10px 20px",boxShadow:"0 8px 32px rgba(0,0,0,0.25)",opacity:0.9,transform:"scale(1.1)"}}>
+          <div style={{fontSize:48}}>{animal.emoji}</div>
+          <div style={{fontWeight:"bold",fontSize:14,color:"#333"}}>{animal.name}</div>
+        </div>
+      )}
+
+      {/* Drop zones */}
+      <div style={{display:"flex",flexWrap:"wrap",gap:12,justifyContent:"center",maxWidth:720}}>
+        {CATEGORIES.map(cat=>{
+          const isOver=dragOver===cat.name;
+          return(
+            <div
+              key={cat.name}
+              data-zone={cat.name}
+              onDragOver={e=>onZoneDragOver(e,cat.name)}
+              onDragLeave={onZoneDragLeave}
+              onDrop={e=>onZoneDrop(e,cat.name)}
+              style={{
+                border:`3px dashed ${isOver?cat.color:"#ccc"}`,
+                borderRadius:18,padding:"18px 20px",
+                background:isOver?cat.light:"white",
+                minWidth:118,minHeight:90,textAlign:"center",
+                cursor:"default",transition:"all 0.15s",
+                transform:isOver?"scale(1.1)":"scale(1)",
+                boxShadow:isOver?`0 6px 24px ${cat.color}66`:"0 2px 8px rgba(0,0,0,0.08)",
+              }}
+            >
+              <div style={{fontSize:30,pointerEvents:"none"}}>{cat.emoji}</div>
+              <div style={{fontWeight:"bold",fontSize:13,color:cat.textColor||cat.color,marginTop:6,pointerEvents:"none"}}>{cat.name}</div>
+              {isOver&&<div style={{fontSize:11,color:cat.textColor||cat.color,marginTop:4,fontWeight:"bold",pointerEvents:"none"}}>Drop here!</div>}
+            </div>
+          );
+        })}
+      </div>
+      <div style={{marginTop:14,color:"#999",fontSize:13}}>Animal {cur+1} of {animals.length}</div>
+    </div>
+  );
+
+  // ── RESULT ──
+  if(screen==="result")return(
+    <div style={{minHeight:"100vh",background:"linear-gradient(135deg,#667eea,#764ba2)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:20,userSelect:"none"}}>
+      <div style={{background:"white",borderRadius:24,padding:"32px 40px",maxWidth:420,width:"100%",textAlign:"center",boxShadow:"0 16px 48px rgba(0,0,0,0.2)"}}>
+        <div style={{fontSize:56}}>{score>=100?"🏆":score>=50?"🌟":"👍"}</div>
+        <h2 style={{margin:"8px 0 4px",fontSize:28,color:"#333"}}>Game Over!</h2>
+        <div style={{fontSize:48,fontWeight:"bold",color:"#667eea",margin:"8px 0"}}>{score} pts</div>
+        <div style={{color:"#666",fontSize:16,marginBottom:24}}>✅ {correct} correct &nbsp;|&nbsp; ❌ {wrong} wrong</div>
+        {!submitted?(
+          <>
+            <div style={{marginBottom:8,fontWeight:"bold",color:"#333",fontSize:16}}>🏆 Add to Leaderboard:</div>
+            <input value={nameInput} onChange={e=>setNameInput(e.target.value)} onKeyDown={e=>e.key==="Enter"&&submitScore()} placeholder="Enter your name..." style={{width:"100%",padding:"10px 14px",borderRadius:10,border:"2px solid #ddd",fontSize:16,marginBottom:12,outline:"none"}}/>
+            <button onClick={submitScore} style={{width:"100%",background:"#667eea",color:"white",border:"none",borderRadius:10,padding:"12px",fontSize:16,fontWeight:"bold",cursor:"pointer",marginBottom:8}}>Submit Score 🚀</button>
+          </>
+        ):(
+          <div style={{background:"#f0fff4",border:"2px solid #68D391",borderRadius:12,padding:"12px",marginBottom:12,color:"#2F855A",fontWeight:"bold"}}>🎉 Score submitted! Great job, {nameInput}!</div>
+        )}
+        <div style={{display:"flex",gap:10,marginTop:8}}>
+          <button onClick={startGame} style={{flex:1,background:"#FFD93D",border:"none",borderRadius:10,padding:"12px",fontSize:15,fontWeight:"bold",cursor:"pointer",color:"#333"}}>🔄 Play Again</button>
+          <button onClick={()=>setScreen("leaderboard")} style={{flex:1,background:"#EEF2FF",border:"none",borderRadius:10,padding:"12px",fontSize:15,fontWeight:"bold",cursor:"pointer",color:"#667eea"}}>🏆 Leaderboard</button>
+        </div>
+        <button onClick={()=>setScreen("home")} style={{marginTop:10,width:"100%",background:"none",border:"2px solid #ddd",borderRadius:10,padding:"10px",fontSize:14,cursor:"pointer",color:"#999"}}>🏠 Home</button>
+      </div>
+    </div>
+  );
+
+  // ── LEADERBOARD ──
+  return(
+    <div style={{minHeight:"100vh",background:"linear-gradient(135deg,#667eea,#764ba2)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:20,userSelect:"none"}}>
+      <div style={{background:"white",borderRadius:24,padding:"32px 32px",maxWidth:480,width:"100%",boxShadow:"0 16px 48px rgba(0,0,0,0.2)"}}>
+        <h2 style={{textAlign:"center",color:"#333",margin:"0 0 24px",fontSize:26}}>🏆 Top Scores</h2>
+        {lb.length===0
+          ?<div style={{textAlign:"center",color:"#999",fontSize:16,padding:24}}>No scores yet — be the first! 🌟</div>
+          :lb.map((e,i)=>{
+            const medals=["🥇","🥈","🥉"];
+            const bg=i===0?"#FFF9E6":i===1?"#F5F5F5":i===2?"#FFF3EE":"white";
+            return(
+              <div key={i} style={{display:"flex",alignItems:"center",background:bg,borderRadius:12,padding:"12px 16px",marginBottom:8,boxShadow:"0 1px 4px rgba(0,0,0,0.06)"}}>
+                <span style={{fontSize:22,minWidth:36}}>{medals[i]||`${i+1}.`}</span>
+                <span style={{flex:1,fontWeight:"bold",fontSize:16,color:"#333"}}>{e.name}</span>
+                <span style={{fontWeight:"bold",color:"#667eea",fontSize:18}}>{e.score} pts</span>
+                <span style={{marginLeft:12,fontSize:13,color:"#999"}}>✅{e.correct} ❌{e.wrong}</span>
+              </div>
+            );
+          })
+        }
+        <div style={{display:"flex",gap:10,marginTop:20}}>
+          <button onClick={startGame} style={{flex:1,background:"#FFD93D",border:"none",borderRadius:10,padding:"12px",fontSize:15,fontWeight:"bold",cursor:"pointer",color:"#333"}}>🎮 Play Now!</button>
+          <button onClick={()=>setScreen("home")} style={{flex:1,background:"#EEF2FF",border:"none",borderRadius:10,padding:"12px",fontSize:15,fontWeight:"bold",cursor:"pointer",color:"#667eea"}}>🏠 Home</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
